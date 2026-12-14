@@ -1,4 +1,4 @@
-const shellCache = 'kraken-sync-shell-v25';
+const shellCache = 'kraken-sync-shell-v26';
 const shell = ['/', '/app.js', '/automations.mjs', '/protobuf.mjs', '/markdown-it.mjs', '/style.css', '/manifest.webmanifest', '/icon-256.png', '/icon-512.png'];
 
 self.addEventListener('install', event => {

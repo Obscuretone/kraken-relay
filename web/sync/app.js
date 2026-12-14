@@ -219,7 +219,7 @@ function backendAddress(input) {
   const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(address.hostname);
   const encrypted = address.protocol === 'https:';
   if (!encrypted && !(loopback && address.protocol === 'http:')) {
-    throw new Error('Use HTTPS for a remote backend, or a loopback SSH tunnel.');
+    throw new Error('Use HTTPS for a remote gateway. HTTP is only available on this device.');
   }
   if (address.username || address.password || address.pathname !== '/' || address.search || address.hash) {
     throw new Error('Enter the backend origin, including its port if needed.');

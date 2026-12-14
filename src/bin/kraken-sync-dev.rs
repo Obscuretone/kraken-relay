@@ -33,6 +33,10 @@ mod remote_providers;
 mod remote_workspaces;
 mod sync_audit;
 mod sync_auth;
+mod edge_socket;
+#[cfg(test)]
+#[path = "edge_socket/flow.rs"]
+mod edge_flow;
 mod sync_private_push;
 mod operation_receipts;
 mod sync_push;
@@ -359,6 +363,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let origin =
         env::var("KRAKEN_SYNC_ORIGIN").unwrap_or_else(|_| format!("http://127.0.0.1:{port}"));
     let auth = Auth::load(&origin)?;
+    let edge_socket = env::var_os("KRAKEN_SYNC_SOCKET").map(PathBuf::from);
+    if edge_socket.is_some() && (!auth.uses_ntka() || env::var_os("KRAKEN_SYNC_PORT").is_some()) {
+        return Err("The private edge socket requires ntka and no TCP port".into());
+    }
     let audit_path = env::var_os("KRAKEN_SYNC_APPROVAL_AUDIT");
     let connection_check = env::var("KRAKEN_SYNC_CONNECTION_CHECK").as_deref() == Ok("1");
     let private_push = if env::var_os("KRAKEN_SYNC_PRIVATE_PUSH_RUNNER").is_some() {
@@ -453,7 +461,28 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         operations: Default::default(),
         push,
     };
-    let routes = Router::new()
+    let routes = gateway_routes(app);
+    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    let shutdown = async move {
+        tokio::select! {
+            _ = terminate.recv() => {},
+            _ = tokio::signal::ctrl_c() => {},
+        }
+    };
+    if let Some(path) = edge_socket {
+        let (listener, _socket_file) = edge_socket::bind(&path)?;
+        println!("Kraken sync listening on the private edge socket");
+        axum::serve(listener, routes).with_graceful_shutdown(shutdown).await?;
+    } else {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await?;
+        println!("Kraken sync listening on {}", listener.local_addr()?);
+        axum::serve(listener, routes).with_graceful_shutdown(shutdown).await?;
+    }
+    Ok(())
+}
+
+fn gateway_routes(app: App) -> Router {
+    Router::new()
         .route("/", get(index))
         .route("/session", get(session_status).post(renew_session))
         .route("/native/authorize", get(native_sign_in::consent).post(native_sign_in::authorize))
@@ -541,19 +570,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         )
         .route("/healthz", get(|| async { "ok\n" }))
         .route("/v1/socket", get(upgrade))
-        .with_state(app);
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await?;
-    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
-    println!("Kraken sync listening on {}", listener.local_addr()?);
-    axum::serve(listener, routes)
-        .with_graceful_shutdown(async move {
-            tokio::select! {
-                _ = terminate.recv() => {},
-                _ = tokio::signal::ctrl_c() => {},
-            }
-        })
-        .await?;
-    Ok(())
+        .with_state(app)
 }
 
 fn configured_engine() -> io::Result<Option<EngineChat>> {
@@ -829,14 +846,17 @@ async fn serve_socket(socket: &mut WebSocket, mut app: App, actor: Option<Actor>
         push.bind_device(&grant);
     }
     let frontend = Some(identity.for_workspace_owner());
-    tokio::select! {
+    // A command or notification can notice revocation before the periodic
+    // grant check. Both exits must tell the viewer to stop reconnecting.
+    let lost_access = tokio::select! {
         biased;
-        _ = grant.disconnected() => {
-            let _ = send(socket, Message::Close(Some(axum::extract::ws::CloseFrame {
-                code: 4003, reason: "Device access revoked".into(),
-            }))).await;
-        }
-        _ = serve_admitted(socket, app, actor, encoding, frontend, Some(&grant)) => {}
+        _ = grant.disconnected() => true,
+        _ = serve_admitted(socket, app, actor, encoding, frontend, Some(&grant)) => !grant.valid(),
+    };
+    if lost_access {
+        let _ = send(socket, Message::Close(Some(axum::extract::ws::CloseFrame {
+            code: 4003, reason: "Device access revoked".into(),
+        }))).await;
     }
 }
 

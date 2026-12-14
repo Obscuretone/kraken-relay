@@ -26,6 +26,12 @@ function section(start, end) {
   assert(i >= 0 && j > i, start);
   return js.slice(i, j);
 }
+const backendAddress = runInNewContext(section('function backendAddress(', 'function updateKeyField(') + 'backendAddress', { URL });
+assert.throws(() => backendAddress('http://remote.example.test'), {
+  message: 'Use HTTPS for a remote gateway. HTTP is only available on this device.',
+});
+assert.equal(backendAddress('https://remote.example.test').socket, 'wss://remote.example.test/v1/socket');
+assert.equal(backendAddress('http://127.0.0.1:8789').socket, 'ws://127.0.0.1:8789/v1/socket');
 const storage = new Map();
 const parkedChats = new Map();
 const noop = () => {};
