@@ -1,0 +1,15 @@
+{
+  "name": "kraken-web-assets",
+  "private": true,
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "markdown-it": "14.3.3",
+    "protobufjs": "8.8.1",
+    "protobufjs-cli": "2.7.1"
+  },
+  "overrides": {
+    "protobufjs-cli": {
+      "glob": ">=14.0.6 <15"
+    }
+  }
+}

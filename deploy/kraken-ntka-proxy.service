@@ -1,0 +1,26 @@
+[Unit]
+Description=Kraken staging OAuth2 Proxy
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+DynamicUser=yes
+LoadCredential=proxy-config:/etc/kraken-ntka/oauth2-proxy.cfg
+LoadCredential=client-secret:/etc/kraken-ntka/oidc-client-secret
+LoadCredential=cookie-secret:/etc/kraken-ntka/oidc-cookie-secret
+LoadCredential=owner-emails:/etc/kraken-ntka/oidc-owner-email
+ExecStart=/opt/kraken-sso/oauth2-proxy --config=%d/proxy-config --client-secret-file=%d/client-secret --cookie-secret-file=%d/cookie-secret --authenticated-emails-file=%d/owner-emails
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077

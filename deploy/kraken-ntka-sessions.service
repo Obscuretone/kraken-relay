@@ -1,0 +1,24 @@
+[Unit]
+Description=Private Kraken browser session store
+
+[Service]
+Type=notify
+User=kraken-ntka-sessions
+Group=kraken-ntka-sessions
+RuntimeDirectory=kraken-ntka-sessions
+RuntimeDirectoryMode=0750
+ExecStart=/usr/bin/valkey-server /etc/kraken-ntka-sessions/valkey.conf
+UMask=0007
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/run/kraken-ntka-sessions
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+LimitCORE=0
+MemoryMax=64M
+TimeoutStartSec=15
+TimeoutStopSec=10
+Restart=on-failure

@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#12121b">
+  <title>Kraken Sync</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icon-256.png">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <dialog id="device-dialog" aria-labelledby="device-heading" aria-describedby="device-guide">
+    <h2 id="device-heading">Approve this browser</h2>
+    <p id="device-guide"></p>
+    <p id="device-origin"></p>
+    <code id="device-id"></code>
+    <div class="buttons">
+      <button id="device-action" type="button">Check again</button>
+      <a id="device-sign-out" class="sign-in-action" href="/oauth2/sign_out?rd=%2Fsigned-out">Sign out</a>
+    </div>
+  </dialog>
+  <header id="masthead" class="masthead">
+    <button id="drawer-open" type="button" class="mobile-only icon-button" aria-label="Chats and backends" aria-controls="navigation-drawer" aria-expanded="false"><span aria-hidden="true">☰</span></button>
+    <h1>Kraken <span>Sync</span></h1>
+    <div id="connection" role="status" data-state="idle">Disconnected</div>
+  </header>
+  <main>
+    <aside id="sidebar" aria-label="Backend and navigation">
+      <div class="drawer-head mobile-only"><h2 id="drawer-title">Chats and backends</h2><button id="drawer-close" type="button" class="secondary icon-button" aria-label="Back to chat">×</button></div>
+      <form id="connect-form">
+        <label for="endpoint">Backend URL</label>
+        <input id="endpoint" type="url" list="known-destinations" required spellcheck="false" autocomplete="off">
+        <datalist id="known-destinations"></datalist>
+        <label id="token-label" for="token">Development key</label>
+        <input id="token" type="password" maxlength="64" pattern="[a-fA-F0-9]{64}" required autocomplete="off" spellcheck="false">
+        <div class="buttons"><button type="submit">Connect</button><button id="disconnect" type="button" class="secondary" disabled>Disconnect</button></div>
+        <a id="sign-out" class="sign-in-action" href="/oauth2/sign_out?rd=%2Fsigned-out" hidden>Sign out of Kraken</a>
+        <p id="connect-feedback" role="status"></p>
+      </form>
+      <div id="navigation" class="navigation">
+        <div id="private-push" hidden>
+          <button id="toggle-private-push" type="button" class="secondary">Enable notifications</button>
+          <p id="private-push-feedback" class="empty" role="status"></p>
+        </div>
+        <button type="button" id="show-device-id" class="secondary" hidden>Device ID</button>
+        <button type="button" id="show-automations" class="secondary" hidden>Scheduled</button>
+        <div id="push-controls" hidden>
+          <button id="toggle-push" type="button" class="secondary">Enable notifications</button>
+          <p id="push-feedback" class="empty" role="status"></p>
+        </div>
+        <label id="projects-label" for="projects">Project</label>
+        <select id="projects" disabled></select>
+        <label id="chats-label" for="chats">Chat</label>
+        <select id="chats" disabled></select>
+        <div id="chat-picker" hidden>
+          <details id="new-chat">
+            <summary>New chat</summary>
+            <form id="new-chat-form">
+              <label for="new-chat-vendor">Provider</label>
+              <select id="new-chat-vendor" required></select>
+              <label for="new-chat-model">Starting model</label>
+              <select id="new-chat-model"></select>
+              <label for="new-chat-effort">Starting effort</label>
+              <select id="new-chat-effort"></select>
+              <button id="start-chat" type="submit" disabled>Start chat</button>
+              <p id="new-chat-feedback" class="empty" role="status"></p>
+            </form>
+          </details>
+          <h3>Saved chats</h3>
+          <p id="chat-picker-status" class="empty" role="status"></p>
+          <ul id="saved-chats" class="chat-list"></ul>
+          <button id="more-saved-chats" type="button" class="secondary" hidden>Load more chats</button>
+          <details id="preview-chats" hidden>
+            <summary>Preview chats</summary>
+            <ul id="preview-chat-list" class="chat-list"></ul>
+          </details>
+        </div>
+        <button id="more" type="button" class="secondary" hidden>Load more chats</button>
+      </div>
+    </aside>
+    <section class="chat" aria-labelledby="chat-title">
+      <div id="chat-head" class="chat-head">
+        <h2 id="chat-title">Transcript</h2>
+        <p id="position" role="status" aria-atomic="true"><span class="turn-spinner" aria-hidden="true"></span><span id="turn-status"></span></p>
+        <button id="move-chat" class="secondary" type="button" hidden>Move chat</button>
+      </div>
+      <dialog id="move-chat-dialog" aria-labelledby="move-chat-title">
+        <h2 id="move-chat-title">Move chat</h2>
+        <form id="move-chat-form">
+          <label id="move-chat-target-label" for="move-chat-target">Execution machine</label>
+          <select id="move-chat-target"></select>
+          <p id="move-chat-review" hidden></p>
+          <p id="move-chat-feedback" role="status"></p>
+          <div class="approval-actions">
+            <button id="move-chat-close" type="button" class="secondary">Close</button>
+            <button id="move-chat-cancel" type="button" class="secondary" hidden>Cancel Move</button>
+            <button id="move-chat-next" type="submit">Review Move</button>
+          </div>
+        </form>
+      </dialog>
+      <section id="chat-goal" class="chat-goal" aria-labelledby="chat-goal-status" hidden>
+        <div class="goal-heading">
+          <p id="chat-goal-status" role="status"></p>
+          <div class="goal-actions">
+            <button id="pause-goal" type="button">Pause goal</button>
+            <button id="stop-goal" type="button">Stop goal</button>
+          </div>
+        </div>
+        <p id="chat-goal-objective"></p>
+      </section>
+      <details id="chat-work" class="chat-work" hidden>
+        <summary id="chat-work-summary"></summary>
+        <div class="chat-work-body">
+          <p id="chat-work-plan"></p>
+          <h3 id="chat-work-queue-label" hidden>Queued messages</h3>
+          <ol id="chat-work-queue" aria-label="Queued messages"></ol>
+        </div>
+      </details>
+      <div id="transcript" class="transcript" role="log" aria-live="polite"><p class="empty">Connect to a backend to open a chat.</p></div>
+      <section id="approval" class="approval" aria-labelledby="approval-title" hidden>
+        <h3 id="approval-title">Approval requested</h3>
+        <div class="approval-details" tabindex="0" role="region" aria-label="Approval details">
+          <p id="approval-summary"></p>
+          <pre id="approval-command"></pre>
+        </div>
+        <div class="approval-actions">
+          <button id="deny-approval" type="button">Deny</button>
+          <button id="approve-request" type="button">Approve once</button>
+          <button id="approve-session" type="button" hidden>Approve for this session</button>
+        </div>
+      </section>
+      <section id="native-prompt" class="approval native-prompt" aria-labelledby="native-prompt-title" hidden>
+        <h3 id="native-prompt-title"></h3>
+        <form id="native-prompt-form" autocomplete="off">
+          <div id="native-prompt-fields" class="native-prompt-fields">
+            <div id="native-prompt-content"></div>
+          </div>
+          <div id="native-prompt-actions" class="approval-actions"></div>
+        </form>
+      </section>
+      <p id="native-prompt-feedback" role="status"></p>
+      <section id="skill-review" class="approval native-prompt" aria-labelledby="skill-review-title" hidden>
+        <h3 id="skill-review-title">Review Codex skills</h3>
+        <form id="skill-review-form">
+          <p>Codex chooses the tool arguments. They can include chat text and accessible project files. Tool approvals still apply.</p>
+          <div id="skill-review-choices"></div>
+          <div class="approval-actions">
+            <button id="cancel-skill-review" type="button" class="secondary">Cancel</button>
+            <button id="submit-skill-review" type="submit">Continue</button>
+          </div>
+        </form>
+      </section>
+      <p id="feedback" role="status"></p>
+      <p id="read-only" class="read-only" hidden>Read-only history. Continue this chat in Kraken on your Mac.</p>
+      <details id="model-controls" class="model-controls" hidden>
+        <summary>
+          <span class="visually-hidden">Model settings</span>
+          <span class="model-tags" aria-live="polite">
+            <span class="model-tag"><span>Vendor</span> <strong id="active-vendor"></strong></span>
+            <span class="model-tag"><span>Model</span> <strong id="active-model"></strong></span>
+            <span class="model-tag"><span>Effort</span> <strong id="active-effort"></strong></span>
+          </span>
+        </summary>
+        <form id="model-form">
+          <div><label for="model-vendor">Vendor</label><select id="model-vendor" required></select></div>
+          <div><label for="model-choice">Model</label><select id="model-choice" required></select></div>
+          <div><label for="model-effort">Effort</label><select id="model-effort"></select></div>
+          <button id="apply-model" type="submit">Apply</button>
+          <p id="model-feedback" role="status"></p>
+        </form>
+      </details>
+      <p id="compose-status" role="status"></p>
+      <form id="compose">
+        <button id="chat-destination" type="button" class="secondary">Choose destination</button>
+        <ul id="attachment-list" aria-label="Attachments" hidden></ul>
+        <label for="message" class="visually-hidden">Message</label>
+        <textarea id="message" rows="2" placeholder="Message Kraken" aria-describedby="compose-status" disabled></textarea>
+        <input id="attachment-picker" type="file" multiple hidden>
+        <button id="attach-file" class="secondary icon-button" type="button" aria-label="Attach files" title="Attach files" hidden>+</button>
+        <button id="composer-model" class="mobile-only secondary" type="button" aria-controls="model-controls" hidden>Model</button>
+        <div class="buttons compose-actions">
+          <button id="stop" type="button" class="secondary" aria-label="Stop" disabled><span class="send-label">Stop</span><span class="send-icon" aria-hidden="true">■</span></button>
+          <div id="follow-up-actions" class="buttons" hidden>
+            <button id="queue-message" class="secondary" type="button" aria-label="Queue message">Queue</button>
+            <button id="steer-turn" class="secondary" type="button" aria-label="Steer running turn">Steer</button>
+          </div>
+          <button id="send" type="submit" aria-label="Send" disabled><span class="send-label">Send</span><span class="send-icon" aria-hidden="true">↑</span></button>
+        </div>
+      </form>
+    </section>
+  </main>
+  <dialog id="navigation-drawer" aria-label="Chats and backends"></dialog>
+  <dialog id="automations" aria-labelledby="automations-heading">
+    <header class="automation-heading">
+      <h2 id="automations-heading">Scheduled</h2>
+      <button id="close-automations" type="button" class="secondary">Done</button>
+    </header>
+    <p id="automation-status" role="status"></p>
+    <div class="automation-pair">
+      <div><label for="automation-host">Machine</label><select id="automation-host"></select></div>
+      <div><label for="automation-project">Project</label><select id="automation-project"></select></div>
+    </div>
+    <div class="automation-select">
+      <div><label for="automation-schedule">Automation</label><select id="automation-schedule"></select></div>
+      <button type="button" id="new-automation">New</button>
+    </div>
+    <section id="automation-definition" hidden>
+      <p id="automation-timing"></p>
+      <p id="automation-providers"></p>
+      <div class="buttons automation-actions">
+        <button type="button" id="edit-automation" class="secondary">Edit</button>
+        <button type="button" id="toggle-automation" class="secondary">Pause</button>
+        <button type="button" id="remove-automation" class="secondary">Remove</button>
+      </div>
+    </section>
+    <form id="automation-form" hidden>
+      <fieldset id="automation-fields">
+        <label for="automation-title">Name</label>
+        <input id="automation-title" required maxlength="120">
+        <label for="automation-prompt">Instructions</label>
+        <textarea id="automation-prompt" rows="3" required></textarea>
+        <div class="automation-pair">
+          <div><label for="automation-time">Time</label><input id="automation-time" type="time" required></div>
+          <div><label for="automation-day">Repeats</label><select id="automation-day"></select></div>
+        </div>
+        <label for="automation-zone">Time zone</label>
+        <input id="automation-zone" required maxlength="80" spellcheck="false" autocapitalize="off">
+        <label for="automation-primary">Provider</label>
+        <select id="automation-primary" required></select>
+        <label for="automation-backup">Fallback provider</label>
+        <select id="automation-backup"></select>
+      </fieldset>
+      <div class="buttons">
+        <button id="save-automation" type="submit">Save</button>
+        <button id="cancel-automation-edit" type="button" class="secondary">Discard draft</button>
+      </div>
+    </form>
+    <section id="automation-history" hidden>
+      <label for="automation-run">Run history</label><select id="automation-run"></select>
+      <p id="automation-run-detail"></p>
+      <button id="stop-automation-run" type="button" class="secondary" hidden>Stop selected run</button>
+      <form id="automation-input" class="approval native-prompt" hidden>
+        <h3>Run needs input</h3>
+        <div id="automation-input-content"></div>
+        <div id="automation-input-actions" class="approval-actions"></div>
+      </form>
+    </section>
+  </dialog>
+</body>
+</html>
